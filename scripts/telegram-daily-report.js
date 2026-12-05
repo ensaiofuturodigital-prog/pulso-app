@@ -183,16 +183,28 @@ async function buildReport() {
   });
 }
 
+// Mesmo retry do telegram-news-radar.js: uma falha de rede passageira não
+// deveria custar a mensagem do dia inteiro.
 async function sendTelegram(text) {
   const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text, parse_mode: 'Markdown' }),
-  });
-  const data = await res.json();
-  if (!data.ok) throw new Error(`Telegram: ${JSON.stringify(data)}`);
-  console.log('✅ Mensagem enviada pro grupo do Telegram.');
+  const body = { chat_id: TELEGRAM_CHAT_ID, text, parse_mode: 'Markdown' };
+  for (let tentativa = 1; tentativa <= 2; tentativa++) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(`Telegram: ${JSON.stringify(data)}`);
+      console.log('✅ Mensagem enviada pro grupo do Telegram.');
+      return;
+    } catch (err) {
+      if (tentativa === 2) throw err;
+      console.log(`⚠️ Falha no envio (${err.message}) — tentando de novo em 3s...`);
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  }
 }
 
 async function claimSlot(slot) {
@@ -202,6 +214,21 @@ async function claimSlot(slot) {
     throw error;
   }
   return true;
+}
+
+// Libera o slot se o envio falhar depois de reivindicado — mesmo problema e
+// mesma correção do telegram-news-radar.js: sem isso, uma falha de rede no
+// meio do envio marcava o slot como "feito" sem a mensagem ter saído, e
+// nenhuma tentativa seguinte (2º horário, carona do Radar) reenviava.
+// Se já tiver mandado o WDO e falhar no WIN, o reenvio manda os dois de
+// novo — duplicar o WDO é bem menos grave que nunca mandar o WIN.
+async function releaseSlot(slot) {
+  try {
+    await supabase.from('telegram_sends').delete().eq('slot', slot);
+    console.log(`↩️  Slot ${slot} liberado após falha — próxima tentativa na janela pode reenviar.`);
+  } catch (err) {
+    console.error('⚠️ Não consegui liberar o slot após falha:', err.message);
+  }
 }
 
 async function run() {
@@ -216,17 +243,23 @@ async function run() {
     console.log('Fora das janelas de envio das probabilidades (05:30 e 06:30 Brasília) — nada a fazer agora.');
     return;
   }
+  const slot = `prob_${dateStr}${sufixo}`;
   if (forced) {
     console.log('⚠️ Envio forçado (teste manual) — ignorando checagem de fim de semana/feriado e de duplicata.');
   } else {
-    const claimed = await claimSlot(`prob_${dateStr}${sufixo}`);
+    const claimed = await claimSlot(slot);
     if (!claimed) {
       console.log(`⏭️  Probabilidades de ${dateStr} já enviadas nesse horário — evitando duplicata.`);
       return;
     }
   }
-  const msgs = await buildReport();
-  for (const msg of msgs) await sendTelegram(msg);
+  try {
+    const msgs = await buildReport();
+    for (const msg of msgs) await sendTelegram(msg);
+  } catch (err) {
+    if (!forced) await releaseSlot(slot);
+    throw err;
+  }
 }
 
 run().catch(err => { console.error('❌ Falha:', err.message); process.exitCode = 1; });

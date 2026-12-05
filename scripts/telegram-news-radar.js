@@ -43,6 +43,29 @@ async function buildDigest() {
   return montarResumo(itens, agora);
 }
 
+// Uma tentativa com retry: falha de rede/DNS passageira (como a de hoje,
+// 09h16 — "fetch failed", sem nem chegar a resposta do Telegram) não deveria
+// custar a mensagem do slot inteiro. 1 nova tentativa após 3s resolve a
+// grande maioria dos casos sem precisar esperar a próxima janela.
+async function postComRetry(url, body) {
+  for (let tentativa = 1; tentativa <= 2; tentativa++) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(`Telegram: ${JSON.stringify(data)}`);
+      return data;
+    } catch (err) {
+      if (tentativa === 2) throw err;
+      console.log(`⚠️ Falha no envio (${err.message}) — tentando de novo em 3s...`);
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  }
+}
+
 async function sendTelegram(text) {
   const MAX = 4000;
   const chunks = [];
@@ -57,18 +80,12 @@ async function sendTelegram(text) {
 
   const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
   for (const chunk of chunks) {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: TELEGRAM_CHAT_ID,
-        text: chunk,
-        parse_mode: 'Markdown',
-        disable_web_page_preview: true,
-      }),
+    await postComRetry(url, {
+      chat_id: TELEGRAM_CHAT_ID,
+      text: chunk,
+      parse_mode: 'Markdown',
+      disable_web_page_preview: true,
     });
-    const data = await res.json();
-    if (!data.ok) throw new Error(`Telegram: ${JSON.stringify(data)}`);
   }
   console.log(`✅ Radar enviado (${chunks.length} parte(s)).`);
 }
@@ -120,6 +137,20 @@ async function claimSlot(slot) {
   return true;
 }
 
+// Libera o slot se o envio falhar depois de reivindicado (rede caiu, Telegram
+// fora do ar por um instante, etc.) — sem isso, uma falha passageira perdia a
+// mensagem do slot pra sempre: a trava já tinha sido marcada como "enviada"
+// antes do envio de verdade acontecer, então nenhuma tentativa seguinte
+// (reforço do Radar, próximo cron, novo disparo da Vercel) tentava de novo.
+async function releaseSlot(slot) {
+  try {
+    await supabase.from('telegram_sends').delete().eq('slot', slot);
+    console.log(`↩️  Slot ${slot} liberado após falha — a próxima tentativa dentro da janela pode reenviar.`);
+  } catch (err) {
+    console.error('⚠️ Não consegui liberar o slot após falha:', err.message);
+  }
+}
+
 async function run() {
   const force = process.env.FORCE_SEND === 'true';
   let slot = null;
@@ -137,10 +168,15 @@ async function run() {
     }
   }
 
-  const msg = await buildDigest();
-  if (!msg) { console.log('Nenhuma notícia nova — nada pra enviar.'); return; }
-  await sendTelegram(msg);
-  console.log(force ? '✅ Envio forçado concluído.' : `✅ Slot ${slot} enviado com sucesso.`);
+  try {
+    const msg = await buildDigest();
+    if (!msg) { console.log('Nenhuma notícia nova — nada pra enviar.'); return; }
+    await sendTelegram(msg);
+    console.log(force ? '✅ Envio forçado concluído.' : `✅ Slot ${slot} enviado com sucesso.`);
+  } catch (err) {
+    if (slot) await releaseSlot(slot);
+    throw err;
+  }
 }
 
 run().catch(err => { console.error('❌ Falha:', err.message); process.exitCode = 1; });
