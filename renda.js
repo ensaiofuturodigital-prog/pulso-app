@@ -110,7 +110,7 @@ function montarResultado(rendaMensal, perfil) {
         <span class="renda-resumo-valor">${fmtPct(y)}</span>
       </div>
     </div>
-    <h3 class="renda-alocacao-head">Alocação recomendada EQI (Research) — ${DADOS_MES.mes}</h3>
+    <h3 class="renda-alocacao-head">Alocação recomendada</h3>
     ${blocosClasse}
   `;
 }
