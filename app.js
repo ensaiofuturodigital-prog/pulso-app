@@ -937,8 +937,7 @@ async function loadPlacar() {
       <div class="placar-summary-blocks">
         ${summaryBlock('Mini Dólar (WDO)', wdoSum, wdoYear)}
         ${summaryBlock('Mini Índice (WIN)', winSum, winYear)}
-      </div>
-      <p class="placar-note">Compara a previsão que o Pulso mostrou naquele dia com o fechamento real. Só entram dias que têm candle E previsão calculada — dias sem dado suficiente ficam de fora da conta.</p>`;
+      </div>`;
   } catch (err) {
     console.error(err);
     summaryEl.innerHTML = '<p class="stats-empty">Não consegui carregar o placar agora.</p>';
