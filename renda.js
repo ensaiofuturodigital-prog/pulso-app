@@ -128,9 +128,7 @@ function render() {
 function init() {
   const rendaInput = document.getElementById('rendaDesejada');
   const perfilInput = document.getElementById('rendaPerfil');
-  const mesLabel = document.getElementById('rendaMesLabel');
   if (!rendaInput || !perfilInput) return; // aba ainda não está no DOM
-  if (mesLabel) mesLabel.textContent = `Alocação de ${DADOS_MES.mes}`;
   rendaInput.addEventListener('input', render);
   perfilInput.addEventListener('change', render);
   render();
