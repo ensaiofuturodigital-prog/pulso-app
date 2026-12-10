@@ -74,6 +74,10 @@
         <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18 4v4h-4M6 20v-4h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Atualizar Dados</span>
       </button>
+      <button class="tab-btn" data-tab="renda">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2"/><path d="M12 7.5v9M9.3 15c0 1.1 1.2 2 2.7 2s2.7-.9 2.7-2-1.2-1.7-2.7-2-2.7-.9-2.7-2 1.2-2 2.7-2 2.7.9 2.7 2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>Vivendo de Renda</span>
+      </button>
     </nav>
 
     <!-- MAIN -->
@@ -195,12 +199,42 @@
         </div>
       </section>
 
+      <!-- VIVENDO DE RENDA -->
+      <section class="panel" id="panel-renda">
+        <div class="panel-head">
+          <h1>Vivendo de Renda</h1>
+          <p>Quanto você precisa de capital investido pra gerar a renda mensal que deseja, com a alocação recomendada pela EQI Research. Aba independente: não usa o Supabase nem mexe em nenhum outro cálculo do Pulso.</p>
+        </div>
+
+        <div class="renda-card">
+          <div class="renda-form-row">
+            <div class="renda-field">
+              <label for="rendaDesejada">Renda mensal desejada</label>
+              <input type="number" id="rendaDesejada" value="12000" min="0" step="100">
+            </div>
+            <div class="renda-field">
+              <label for="rendaPerfil">Perfil</label>
+              <select id="rendaPerfil">
+                <option value="Conservador">Conservador</option>
+                <option value="Moderado">Moderado</option>
+                <option value="Agressivo">Agressivo</option>
+              </select>
+            </div>
+          </div>
+          <p class="renda-mes-label" id="rendaMesLabel"></p>
+          <div id="rendaRoot"></div>
+        </div>
+
+        <p class="panel-disclaimer">Simulação baseada na alocação mensal recomendada pela EQI Research. Não constitui recomendação de investimento — rentabilidade passada não garante rentabilidade futura.</p>
+      </section>
+
     </main>
   </div>
 </div>
 
 <script type="module" src="app.js"></script>
 <script type="module" src="pulso2.js"></script>
+<script type="module" src="renda.js"></script>
 </body>
 </html>
 
