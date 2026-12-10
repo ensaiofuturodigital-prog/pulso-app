@@ -7,6 +7,14 @@
     },
     {
       "path": "/api/cron-trigger?job=radar",
+      "schedule": "15 9 * * *"
+    },
+    {
+      "path": "/api/cron-trigger?job=radar",
+      "schedule": "30 10 * * *"
+    },
+    {
+      "path": "/api/cron-trigger?job=radar",
       "schedule": "30 11 * * *"
     },
     {
@@ -15,7 +23,15 @@
     },
     {
       "path": "/api/cron-trigger?job=radar",
+      "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/cron-trigger?job=radar",
       "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/api/cron-trigger?job=radar",
+      "schedule": "0 23 * * *"
     },
     {
       "path": "/api/cron-trigger?job=radar",
