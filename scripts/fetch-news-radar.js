@@ -211,6 +211,35 @@ const ENVIAR_URGENTE = process.env.ENVIAR_URGENTE === 'true';
 const TG_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TG_CHAT = process.env.TELEGRAM_CHAT_ID;
 
+// Mesmo problema já corrigido em telegram-news-radar.js e
+// telegram-daily-report.js: a trava do Supabase era marcada ANTES do envio
+// de verdade acontecer. Uma falha passageira de rede no meio do caminho
+// (como a de 10/12 — "fetch failed", sem nem chegar a resposta do Telegram)
+// queimava a trava pra sempre, perdendo o alerta urgente silenciosamente, e
+// ainda derrubava o processo inteiro com erro — o que, no workflow, cancela
+// os passos seguintes (envio do resumo do Radar e reforço das
+// probabilidades daquela execução). Agora: libera a trava se o envio falhar,
+// tenta de novo (2x, com 3s de espera) antes de desistir, e nunca derruba o
+// processo por causa de UM alerta — só loga e segue pros próximos.
+async function postComRetry(url, body) {
+  for (let tentativa = 1; tentativa <= 2; tentativa++) {
+    try {
+      const res = await fetchComTimeout(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(`Telegram: ${JSON.stringify(data)}`);
+      return data;
+    } catch (err) {
+      if (tentativa === 2) throw err;
+      console.log(`⚠️ Falha no envio do urgente (${err.message}) — tentando de novo em 3s...`);
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  }
+}
+
 async function enviarUrgentes(items) {
   if (!ENVIAR_URGENTE) { console.log('Alerta urgente imediato desligado (ENVIAR_URGENTE != true).'); return; }
   const limite = Date.now() - 2 * 3600000;
@@ -218,16 +247,17 @@ async function enviarUrgentes(items) {
   for (const n of urgentes) {
     const slot = 'urgente_' + createHash('sha1').update(n.url).digest('hex').slice(0, 24);
     const { error } = await supabase.from('telegram_sends').insert({ slot });
-    if (error) { if (error.code === '23505') continue; throw error; }
-    const texto = mensagemUrgente({ titulo: n.title, fonte: n.source, url: n.url, regiao: n.regiao || classifyRegion(n.title) });
-    const res = await fetchComTimeout(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: TG_CHAT, text: texto, parse_mode: 'Markdown', disable_web_page_preview: true }),
-    });
-    const data = await res.json();
-    if (!data.ok) throw new Error(`Telegram: ${JSON.stringify(data)}`);
-    console.log(`🚨 Urgente enviado: ${n.title.slice(0, 80)}`);
+    if (error) { if (error.code === '23505') continue; console.error('⚠️ Não consegui travar o slot do urgente:', error.message); continue; }
+    try {
+      const texto = mensagemUrgente({ titulo: n.title, fonte: n.source, url: n.url, regiao: n.regiao || classifyRegion(n.title) });
+      await postComRetry(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, {
+        chat_id: TG_CHAT, text: texto, parse_mode: 'Markdown', disable_web_page_preview: true,
+      });
+      console.log(`🚨 Urgente enviado: ${n.title.slice(0, 80)}`);
+    } catch (err) {
+      await supabase.from('telegram_sends').delete().eq('slot', slot);
+      console.error(`⚠️ Falha ao enviar urgente (slot liberado, tenta de novo na próxima coleta): ${n.title.slice(0, 80)} — ${err.message}`);
+    }
   }
 }
 

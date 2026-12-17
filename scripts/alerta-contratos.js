@@ -59,13 +59,19 @@ function montarMensagem(ev) {
 
 async function enviarTelegram(texto) {
   const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: texto, parse_mode: 'Markdown', disable_web_page_preview: true }),
-  });
-  const data = await res.json();
-  if (!data.ok) throw new Error(`Telegram: ${JSON.stringify(data)}`);
+  const body = { chat_id: TELEGRAM_CHAT_ID, text: texto, parse_mode: 'Markdown', disable_web_page_preview: true };
+  for (let tentativa = 1; tentativa <= 2; tentativa++) {
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await res.json();
+      if (!data.ok) throw new Error(`Telegram: ${JSON.stringify(data)}`);
+      return;
+    } catch (err) {
+      if (tentativa === 2) throw err;
+      console.log(`⚠️ Falha no envio (${err.message}) — tentando de novo em 3s...`);
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  }
 }
 
 async function main() {
@@ -86,8 +92,13 @@ async function main() {
       if (error.code === '23505') { console.log('Já enviado antes (slot existe). Pulando.'); continue; }
       throw error;
     }
-    await enviarTelegram(texto);
-    console.log('Enviado.');
+    try {
+      await enviarTelegram(texto);
+      console.log('Enviado.');
+    } catch (err) {
+      await supabase.from('telegram_sends').delete().eq('slot', slot);
+      console.error(`⚠️ Falha ao enviar (slot liberado, tenta de novo na próxima execução): ${err.message}`);
+    }
   }
 }
 
