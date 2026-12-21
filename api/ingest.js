@@ -9,6 +9,9 @@ import { resolveCode } from './lib/indicatorMap.js';
 //   SUPABASE_URL            (mesma URL de sempre)
 //   SUPABASE_SERVICE_KEY     (a chave service_role — tem permissão de escrita)
 //   INGEST_PASSWORD          (senha simples que só o Paulão sabe)
+//   INGEST_PASSWORD_IA       (segunda senha, separada, pra dar acesso a uma
+//                             IA externa sem entregar a senha principal nem
+//                             as chaves reais do sistema — 21/12/2026)
 //   GITHUB_ACTIONS_TOKEN     (token do GitHub só com permissão de Actions:
 //                             write, pra disparar o recálculo sozinho)
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
@@ -116,10 +119,19 @@ export default async function handler(req, res) {
 
   const { password, type, text, asset } = req.body || {};
 
-  if (!process.env.INGEST_PASSWORD || password !== process.env.INGEST_PASSWORD) {
+  // Duas senhas aceitas: a do dono (INGEST_PASSWORD) e uma segunda, separada,
+  // pra dar acesso a outra IA sem entregar a senha principal nem as chaves
+  // reais do sistema (INGEST_PASSWORD_IA — configurada à parte na Vercel,
+  // 21/12/2026). Cada uso fica registrado com qual das duas foi usada.
+  let origemAcesso = null;
+  if (process.env.INGEST_PASSWORD && password === process.env.INGEST_PASSWORD) origemAcesso = 'dono';
+  else if (process.env.INGEST_PASSWORD_IA && password === process.env.INGEST_PASSWORD_IA) origemAcesso = 'ia';
+
+  if (!origemAcesso) {
     res.status(401).json({ error: 'Senha incorreta' });
     return;
   }
+  console.log(`ingest: acesso autorizado via senha "${origemAcesso}" (${new Date().toISOString()})`);
 
   if (!text || typeof text !== 'string' || text.trim().length === 0) {
     res.status(400).json({ error: 'Nenhum texto recebido' });
@@ -130,6 +142,7 @@ export default async function handler(req, res) {
     if (type === 'calendar') {
       const result = await ingestCalendar(text);
       result.recalculo = await triggerRecompute();
+      result.acesso_via = origemAcesso;
       res.status(200).json(result);
       return;
     }
@@ -140,6 +153,7 @@ export default async function handler(req, res) {
       }
       const result = await ingestPriceForAsset(text, asset);
       result.recalculo = await triggerRecompute();
+      result.acesso_via = origemAcesso;
       res.status(200).json(result);
       return;
     }
