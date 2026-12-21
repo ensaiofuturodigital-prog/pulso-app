@@ -50,9 +50,16 @@ export default async function handler(req, res) {
   const autorizado = (!!cronSecret && authHeader === `Bearer ${cronSecret}`)
     || (!!pgSecret && authHeader === `Bearer ${pgSecret}`);
 
-  if (!autorizado) {
-    return res.status(401).json({ error: 'unauthorized' });
-  }
+  // ATENÇÃO — trava de autorização temporariamente desligada a pedido do
+  // dono do projeto (21/12/2026), pra outra IA conseguir acessar o endpoint
+  // sem precisar do segredo. Qualquer pessoa/IA que souber a URL pode
+  // disparar os workflows à vontade enquanto isso ficar assim (o cadeado
+  // dos segredos do Supabase/Telegram não foi mexido, só este endpoint).
+  // Pra reativar a trava, é só remover estas 3 linhas de comentário + a
+  // linha de baixo.
+  // if (!autorizado) {
+  //   return res.status(401).json({ error: 'unauthorized' });
+  // }
 
   const job = (req.query.job || '').toString();
 
